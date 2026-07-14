@@ -164,6 +164,15 @@ Press **F5** to start the agent. The agent starts and the **Agent Inspector** op
 
 2. Configure the agent: copy `.env.example` to `.env` and fill in the [required variables](#environment-variables) (including `AZURE_SEARCH_ENDPOINT` and `AZURE_SEARCH_INDEX_NAME`). The sample loads `.env` automatically on startup.
 
+   The `.env.example` sets `AGENT_PORT=8088` by default. Keep this line — without it `dotnet run` uses whatever `PORT` the parent environment provides (which may be a reserved value), and the agent selects `DefaultAzureCredential` instead of the faster `AzureCliCredential`-first chain that avoids `ManagedIdentityCredential` probes during local development.
+
+   **Search service authentication:** the sample uses `DefaultAzureCredential` (or `AzureCliCredential` when `AGENT_PORT` is set) for the search client. When your user account has the **Search Index Data Reader** role on the search service, no extra config is needed. If you do not have that role, set `AZURE_SEARCH_API_KEY` in `.env` to an admin or query key from the search service:
+
+   ```bash
+   # Retrieve a query key (requires Contributor or above on the search service resource)
+   az search query-key list -g <rg> --service-name <search-service> --query "[0].key" -o tsv
+   ```
+
 3. Sign in to Azure with the Azure CLI so `DefaultAzureCredential` can authenticate the terminal process (the **F5** path reuses the Azure sign-in from the Foundry Toolkit, so it doesn't need a separate `az login`):
 
    ```bash
