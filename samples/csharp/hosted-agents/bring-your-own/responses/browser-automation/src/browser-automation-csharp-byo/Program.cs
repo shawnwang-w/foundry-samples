@@ -19,6 +19,7 @@ using Azure.AI.AgentServer.Responses;
 using Azure.AI.AgentServer.Responses.Models;
 using Azure.AI.Extensions.OpenAI;
 using Azure.AI.Projects;
+using Azure.Core;
 using Azure.Identity;
 using DotNetEnv;
 using Microsoft.Extensions.DependencyInjection;
@@ -53,7 +54,7 @@ public class Program
             !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CONTAINER_APP_NAME")) ||
             !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WEBSITE_INSTANCE_ID"));
         var credential = isHostedContainer
-            ? (TokenCredential)new ManagedIdentityCredential()
+            ? (TokenCredential)new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned)
             : new DefaultAzureCredential(new DefaultAzureCredentialOptions
             {
                 ExcludeManagedIdentityCredential = true,
