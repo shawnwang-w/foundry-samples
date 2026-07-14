@@ -19,6 +19,7 @@ using Azure.AI.AgentServer.Responses;
 using Azure.AI.AgentServer.Responses.Models;
 using Azure.AI.Extensions.OpenAI;
 using Azure.AI.Projects;
+using Azure.Core;
 using Azure.Identity;
 using DotNetEnv;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,7 +45,21 @@ public class Program
         var deployment = Environment.GetEnvironmentVariable("AZURE_AI_MODEL_DEPLOYMENT_NAME")
             ?? throw new InvalidOperationException("AZURE_AI_MODEL_DEPLOYMENT_NAME environment variable is not set.");
 
-        var credential = new DefaultAzureCredential();
+        // In hosted Foundry containers the Azure Instance Metadata Service (IMDS) is available
+        // and ManagedIdentityCredential is the right choice. Locally, IMDS is unreachable and
+        // the probe retries (~25 s) block AzureCliCredential from being tried. Detect the hosted
+        // environment via standard Azure Container Apps / App Service env vars and skip the
+        // managed-identity probe when running locally so that AzureCliCredential is used instead.
+        var isHostedContainer =
+            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CONTAINER_APP_NAME")) ||
+            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WEBSITE_INSTANCE_ID"));
+        var credential = isHostedContainer
+            ? (TokenCredential)new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned)
+            : new DefaultAzureCredential(new DefaultAzureCredentialOptions
+            {
+                ExcludeManagedIdentityCredential = true,
+                ExcludeWorkloadIdentityCredential = true,
+            });
         var projectClient = new AIProjectClient(new Uri(foundryEndpoint), credential);
         var responsesClient = projectClient.ProjectOpenAIClient
             .GetProjectResponsesClientForModel(deployment);
@@ -64,7 +79,7 @@ public class Program
 }
 
 /// <summary>Configuration for ToolboxClient creation per-request.</summary>
-public record ToolboxConfig(string Endpoint, DefaultAzureCredential Credential);
+public record ToolboxConfig(string Endpoint, TokenCredential Credential);
 
 /// <summary>Browser session state.</summary>
 public record SessionState(BrowserSession Browser, string? LiveViewUrl);
