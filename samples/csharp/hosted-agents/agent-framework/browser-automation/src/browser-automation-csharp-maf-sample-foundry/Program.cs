@@ -17,6 +17,10 @@
  * Optional:
  *   TOOLBOX_NAME                      — Override default toolbox name
  *   BROWSER_AGENT_PLAYWRIGHT_CLI_TIMEOUT_SECONDS — CLI timeout (default: 180)
+ *   AZURE_EXCLUDE_MANAGED_IDENTITY    — Set to "true" for local development to let
+ *                                       DefaultAzureCredential fall through to
+ *                                       AzureCliCredential when the IMDS endpoint is
+ *                                       unreachable.
  */
 
 using Azure.AI.Projects;
@@ -74,10 +78,28 @@ List<AITool> localTools =
     Tools.MakeGetLiveViewUrl(),
 ];
 
+// ── Credential ───────────────────────────────────────────────────────────────
+// When running locally on a machine where the IMDS endpoint (169.254.169.254)
+// is unreachable with a socket error, DefaultAzureCredential's
+// ManagedIdentityCredential probe can throw AuthenticationFailedException
+// instead of CredentialUnavailableException — stopping the credential chain
+// before AzureCliCredential is tried.  Setting AZURE_EXCLUDE_MANAGED_IDENTITY=true
+// in .env skips the probe so az-login credentials are used locally.  In the
+// hosted agent runtime the platform supplies the managed identity directly and
+// this variable should be absent (or false).
+bool excludeManagedIdentity = string.Equals(
+    Environment.GetEnvironmentVariable("AZURE_EXCLUDE_MANAGED_IDENTITY"),
+    "true",
+    StringComparison.OrdinalIgnoreCase);
+
+var credential = excludeManagedIdentity
+    ? new DefaultAzureCredential(new DefaultAzureCredentialOptions { ExcludeManagedIdentityCredential = true })
+    : new DefaultAzureCredential();
+
 // ── Create agent ─────────────────────────────────────────────────────────────
 // Toolbox MCP tools (create_session etc.) are injected automatically by
 // AddFoundryToolboxes via the hosting layer — no manual McpClient needed.
-AIAgent baseAgent = new AIProjectClient(projectEndpoint, new DefaultAzureCredential())
+AIAgent baseAgent = new AIProjectClient(projectEndpoint, credential)
     .AsAIAgent(new ChatClientAgentOptions
     {
         Name = "browser-automation",
@@ -108,7 +130,7 @@ builder.Services.AddFoundryResponses(agent);
 // Register a credential that forces https://ai.azure.com/.default scope for toolbox auth.
 // The framework's FoundryToolboxBearerTokenHandler uses cognitiveservices.azure.com which
 // some regions reject. This wrapper overrides the scope while using DefaultAzureCredential.
-builder.Services.AddSingleton<TokenCredential>(new ToolboxScopedCredential(new DefaultAzureCredential()));
+builder.Services.AddSingleton<TokenCredential>(new ToolboxScopedCredential(credential));
 
 builder.Services.AddFoundryToolboxes(opt => opt.ApiVersion = "v1", toolboxName);
 builder.RegisterProtocol("responses", endpoints => endpoints.MapFoundryResponses());

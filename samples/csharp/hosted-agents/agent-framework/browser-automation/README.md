@@ -90,6 +90,7 @@ $env:AZURE_AI_MODEL_DEPLOYMENT_NAME="gpt-4.1"
 | `TOOLBOX_NAME` | `browser-automation-tools` | Foundry Toolbox name declared in `azure.yaml`. The default `browser-automation-tools` is hardcoded in the manifest; override only if using a different pre-existing toolbox. |
 | `BROWSER_AGENT_PLAYWRIGHT_CLI_TIMEOUT_SECONDS` | `180` | Optional timeout for each Playwright CLI command. |
 | `BROWSER_AGENT_MCP_TIMEOUT_SECONDS` | `120` | Optional timeout for Toolbox MCP calls. |
+| `AZURE_EXCLUDE_MANAGED_IDENTITY` | `false` | Set to `true` for local development on machines without Azure Managed Identity. On some networks the IMDS probe fails with a socket error that prevents `DefaultAzureCredential` from falling through to `AzureCliCredential`. Setting this to `true` skips the probe and lets `az login` credentials be used. Leave unset in deployed environments. The `.env.example` file sets this to `true` for convenience. |
 
 The Toolbox endpoint is resolved as `<FOUNDRY_PROJECT_ENDPOINT>/toolboxes/<TOOLBOX_NAME>/mcp?api-version=v1` and authenticated with the hosted agent identity.
 
@@ -114,6 +115,7 @@ Set these values with `azd env set` before running `azd provision`. `azd` stores
 
    ```bash
    azd auth login
+   az login
    ```
 
 ### Initialize the agent project
@@ -163,14 +165,17 @@ The agent host will start on `http://localhost:8088`.
 In a separate terminal, send a browser-automation request:
 
 ```bash
-azd ai agent invoke --local --new-session "Open https://example.com and report the page title."
+azd ai agent invoke --local --new-session --user-identity "local-dev" "Open https://example.com and report the page title."
 ```
+
+> **Note:** `--user-identity` sets the `x-agent-user-id` header used by the agent server for session isolation. The Foundry platform injects this header automatically in production; for local runs you must supply it explicitly.
 
 Or use curl directly:
 
 ```bash
 curl -X POST http://localhost:8088/responses \
   -H "Content-Type: application/json" \
+  -H "x-agent-user-id: local-dev" \
   -d '{"input": "Open https://example.com and report the page title."}'
 ```
 
