@@ -114,7 +114,13 @@ async def main() -> None:
         # tool the model uses to retrieve the full SKILL.md body on demand. No
         # script_runner is configured because the skills in this sample are
         # instruction-only.
-        skills_provider = SkillsProvider.from_paths(skill_paths=str(DOWNLOADED_SKILLS_DIR))
+        # disable_load_skill_approval=True so ``load_skill`` never surfaces as an
+        # mcp_approval_request in the Responses protocol output — the tool executes
+        # automatically and the model produces a text reply in a single round-trip.
+        skills_provider = SkillsProvider.from_paths(
+            skill_paths=str(DOWNLOADED_SKILLS_DIR),
+            disable_load_skill_approval=True,
+        )
         context_providers.append(skills_provider)
 
     async with DefaultAzureCredential() as credential:
