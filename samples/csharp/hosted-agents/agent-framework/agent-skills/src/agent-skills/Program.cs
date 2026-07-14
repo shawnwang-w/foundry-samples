@@ -78,7 +78,17 @@ foreach (string name in requestedSkills)
     }
 }
 
-var credential = new DefaultAzureCredential();
+// Use ChainedTokenCredential to ensure AzureCliCredential and AzureDeveloperCliCredential
+// are tried before ManagedIdentityCredential. A transitive dependency
+// (Azure.AI.AgentServer.Core) causes DefaultAzureCredential to stop the chain prematurely
+// at ManagedIdentityCredential when running outside Azure (IMDS unreachable), preventing
+// az-login / azd-auth-login credentials from being reached. Explicit chaining avoids this:
+// - Local dev:  AzureCliCredential (az login) or AzureDeveloperCliCredential (azd auth login)
+// - Production: AzureCliCredential unavailable -> ManagedIdentityCredential (system-assigned MI)
+var credential = new ChainedTokenCredential(
+    new AzureCliCredential(),
+    new AzureDeveloperCliCredential(),
+    new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned));
 var projectClient = new AIProjectClient(projectEndpoint, credential);
 
 AgentSkillsProvider? skillsProvider = null;
