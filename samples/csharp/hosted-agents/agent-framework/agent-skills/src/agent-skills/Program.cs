@@ -36,11 +36,23 @@
  *   PROVISION_SAMPLE_SKILLS        - Set to "true" on a first run to upload this
  *                                    sample's SKILL.md files to Foundry. Not for
  *                                    production use.
+ *   AZURE_EXCLUDE_MANAGED_IDENTITY - Set to "true" on developer machines that do not
+ *                                    have Azure managed identity (IMDS). When the
+ *                                    Microsoft.Agents.AI.Foundry.Hosting package is
+ *                                    present, the managed identity probe can fail in a
+ *                                    way that blocks fallthrough to az-login / Visual
+ *                                    Studio credentials. This flag tells
+ *                                    DefaultAzureCredential to skip the probe so that
+ *                                    developer credentials are used instead. Leave
+ *                                    unset or false in production containers where
+ *                                    managed identity is available.
  */
 
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using Azure.AI.AgentServer.Core;
+using Azure.AI.AgentServer.Responses;
+using Azure.AI.AgentServer.Responses.Models;
 using Azure.AI.Projects;
 using Azure.AI.Projects.Agents;
 using Azure.Identity;
@@ -78,7 +90,20 @@ foreach (string name in requestedSkills)
     }
 }
 
-var credential = new DefaultAzureCredential();
+bool excludeManagedIdentity = string.Equals(
+    Environment.GetEnvironmentVariable("AZURE_EXCLUDE_MANAGED_IDENTITY"), "true",
+    StringComparison.OrdinalIgnoreCase);
+
+var credential = new DefaultAzureCredential(new DefaultAzureCredentialOptions
+{
+    // When Microsoft.Agents.AI.Foundry.Hosting is present, the managed identity probe
+    // can throw AuthenticationFailedException (instead of CredentialUnavailableException)
+    // in environments without IMDS, blocking fallthrough to az login / Visual Studio
+    // credentials. Set AZURE_EXCLUDE_MANAGED_IDENTITY=true in .env to skip the probe on
+    // developer machines. Leave unset or false in production containers where managed
+    // identity is the intended credential.
+    ExcludeManagedIdentityCredential = excludeManagedIdentity,
+});
 var projectClient = new AIProjectClient(projectEndpoint, credential);
 
 AgentSkillsProvider? skillsProvider = null;
@@ -136,6 +161,19 @@ ChatClientAgent agent = projectClient.AsAIAgent(new ChatClientAgentOptions
 
 var builder = AgentHost.CreateBuilder(args);
 builder.Services.AddFoundryResponses(agent);
+
+// For local development (AZURE_EXCLUDE_MANAGED_IDENTITY=true), the Foundry platform's
+// x-agent-user-id header is not present in direct curl or dotnet-run requests. Replace
+// the default PlatformHostedSessionIsolationKeyProvider with a fallback that supplies a
+// fixed user ID so the agent can handle requests without the header.
+// In production containers the header is injected by the platform; leave this block off.
+if (excludeManagedIdentity)
+{
+    var existing = builder.Services.FirstOrDefault(d => d.ServiceType == typeof(HostedSessionIsolationKeyProvider));
+    if (existing != null) builder.Services.Remove(existing);
+    builder.Services.AddSingleton<HostedSessionIsolationKeyProvider>(new LocalDevSessionIsolationKeyProvider());
+}
+
 builder.RegisterProtocol("responses", endpoints => endpoints.MapFoundryResponses());
 
 var app = builder.Build();
@@ -239,4 +277,17 @@ internal sealed class FoundryFeaturesPolicy(string feature) : PipelinePolicy
         message.Request.Headers.Add(FeatureHeader, feature);
         return ProcessNextAsync(message, pipeline, currentIndex);
     }
+}
+
+// Fallback session isolation key provider for local development.
+// When AZURE_EXCLUDE_MANAGED_IDENTITY=true, direct curl or dotnet-run invocations do not
+// carry the x-agent-user-id header that the Foundry platform would inject in a hosted
+// container. This provider returns a fixed "local-dev-user" key so the agent can serve
+// requests locally without the header. Never use this in production — the platform
+// supplies real user identity via x-agent-user-id in hosted containers.
+internal sealed class LocalDevSessionIsolationKeyProvider() : HostedSessionIsolationKeyProvider
+{
+    public override ValueTask<HostedSessionContext?> GetKeysAsync(
+        ResponseContext context, CreateResponse request, CancellationToken cancellationToken)
+        => ValueTask.FromResult<HostedSessionContext?>(new HostedSessionContext("local-dev-user"));
 }
