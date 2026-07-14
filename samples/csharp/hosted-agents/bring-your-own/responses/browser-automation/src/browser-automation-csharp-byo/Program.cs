@@ -79,7 +79,7 @@ public class Program
 }
 
 /// <summary>Configuration for ToolboxClient creation per-request.</summary>
-public record ToolboxConfig(string Endpoint, DefaultAzureCredential Credential);
+public record ToolboxConfig(string Endpoint, TokenCredential Credential);
 
 /// <summary>Browser session state.</summary>
 public record SessionState(BrowserSession Browser, string? LiveViewUrl);
