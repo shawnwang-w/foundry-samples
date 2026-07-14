@@ -41,6 +41,8 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using Azure.AI.AgentServer.Core;
+using Azure.AI.AgentServer.Responses;
+using Azure.AI.AgentServer.Responses.Models;
 using Azure.AI.Projects;
 using Azure.AI.Projects.Agents;
 using Azure.Identity;
@@ -78,7 +80,17 @@ foreach (string name in requestedSkills)
     }
 }
 
-var credential = new DefaultAzureCredential();
+// Use ChainedTokenCredential to ensure AzureCliCredential and AzureDeveloperCliCredential
+// are tried before ManagedIdentityCredential. A transitive dependency
+// (Azure.AI.AgentServer.Core) causes DefaultAzureCredential to stop the chain prematurely
+// at ManagedIdentityCredential when running outside Azure (IMDS unreachable), preventing
+// az-login / azd-auth-login credentials from being reached. Explicit chaining avoids this:
+// - Local dev:  AzureCliCredential (az login) or AzureDeveloperCliCredential (azd auth login)
+// - Production: AzureCliCredential unavailable -> ManagedIdentityCredential (system-assigned MI)
+var credential = new ChainedTokenCredential(
+    new AzureCliCredential(),
+    new AzureDeveloperCliCredential(),
+    new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned));
 var projectClient = new AIProjectClient(projectEndpoint, credential);
 
 AgentSkillsProvider? skillsProvider = null;
@@ -135,6 +147,18 @@ ChatClientAgent agent = projectClient.AsAIAgent(new ChatClientAgentOptions
 });
 
 var builder = AgentHost.CreateBuilder(args);
+
+// Register a local-dev fallback for session isolation before AddFoundryResponses.
+// In production containers, the Foundry platform injects the x-agent-user-id header and
+// PlatformHostedSessionIsolationKeyProvider resolves it. When running locally with
+// `azd ai agent invoke --local`, the header is absent and the platform provider returns null,
+// which causes a 500. LocalDevSessionIsolationKeyProvider reads the header when present and
+// falls back to a constant "local-dev-user" ID when not. AddFoundryResponses uses TryAdd
+// for the provider registration, so this registration takes precedence.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<HostedSessionIsolationKeyProvider>(sp =>
+    new LocalDevSessionIsolationKeyProvider(sp.GetRequiredService<IHttpContextAccessor>()));
+
 builder.Services.AddFoundryResponses(agent);
 builder.RegisterProtocol("responses", endpoints => endpoints.MapFoundryResponses());
 
@@ -238,5 +262,29 @@ internal sealed class FoundryFeaturesPolicy(string feature) : PipelinePolicy
     {
         message.Request.Headers.Add(FeatureHeader, feature);
         return ProcessNextAsync(message, pipeline, currentIndex);
+    }
+}
+
+// Local development fallback for session isolation. In production, the Foundry platform
+// provides the x-agent-user-id header which PlatformHostedSessionIsolationKeyProvider
+// resolves. When running locally with `azd ai agent invoke --local`, that header is absent
+// and the platform provider returns null, causing a 500. This provider reads the header when
+// present (e.g. from curl with -H "x-agent-user-id: ...") and substitutes "local-dev-user"
+// when it is missing.
+//
+// NOT for production use — register or replace this before azd deploy.
+internal sealed class LocalDevSessionIsolationKeyProvider(IHttpContextAccessor httpContextAccessor)
+    : HostedSessionIsolationKeyProvider
+{
+    public override ValueTask<HostedSessionContext?> GetKeysAsync(
+        ResponseContext context, CreateResponse request, CancellationToken cancellationToken)
+    {
+        string userId = httpContextAccessor.HttpContext?.Request.Headers["x-agent-user-id"].ToString()
+            ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            userId = "local-dev-user";
+        }
+        return ValueTask.FromResult<HostedSessionContext?>(new HostedSessionContext(userId));
     }
 }
