@@ -6,7 +6,7 @@
     <AssemblyName>azure-search-rag</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <NoWarn>$(NoWarn);NU1903;NU1605</NoWarn>
+    <NoWarn>$(NoWarn);NU1903;NU1605;MAAI001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
