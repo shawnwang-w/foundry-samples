@@ -11,6 +11,8 @@
 
 #pragma warning disable MAAI001 // Microsoft.Agents.AI.Foundry experimental APIs (FoundryMemoryProvider, FoundryMemoryProviderScope)
 
+using Azure.AI.AgentServer.Responses;
+using Azure.AI.AgentServer.Responses.Models;
 using Azure.AI.Projects;
 using Azure.Identity;
 using DotNetEnv;
@@ -27,7 +29,18 @@ var deployment = Environment.GetEnvironmentVariable("AZURE_AI_MODEL_DEPLOYMENT_N
 var embeddingDeployment = Environment.GetEnvironmentVariable("AZURE_AI_EMBEDDING_DEPLOYMENT_NAME") ?? "text-embedding-3-small";
 var memoryStoreName = Environment.GetEnvironmentVariable("AZURE_AI_MEMORY_STORE_ID") ?? "foundry-memory-rag-store";
 
-var projectClient = new AIProjectClient(projectEndpoint, new DefaultAzureCredential());
+// ChainedTokenCredential is used instead of DefaultAzureCredential to work around a breaking
+// change in MSAL 4.84.x / Azure.Identity 1.21.x where ManagedIdentityCredential throws
+// AuthenticationFailedException (rather than CredentialUnavailableException) when the Azure IMDS
+// endpoint is unreachable, stopping the DefaultAzureCredential chain before AzureCliCredential is
+// tried. This chain preserves both local-dev auth (AzureCliCredential / AzureDeveloperCliCredential)
+// and production auth (ManagedIdentityCredential) without any behavioral change in either environment.
+var credential = new ChainedTokenCredential(
+    new AzureCliCredential(),
+    new AzureDeveloperCliCredential(),
+    new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned)
+);
+var projectClient = new AIProjectClient(projectEndpoint, credential);
 
 // Per-user memory scoping is the production pattern. This sample uses a single shared scope
 // because per-user identity from the platform isolation headers is not yet exposed by the
@@ -62,8 +75,30 @@ var agent = projectClient.AsAIAgent(new ChatClientAgentOptions
 });
 
 var builder = AgentHost.CreateBuilder(args);
+
+// Register a local-dev fallback so requests without the platform-injected x-agent-user-id header
+// succeed when running outside the Foundry hosting environment (e.g. azd ai agent run / dotnet run).
+// The Foundry platform always injects this header in production; the fallback is never reached there.
+builder.Services.AddSingleton<HostedSessionIsolationKeyProvider, LocalDevFallbackIsolationKeyProvider>();
+
 builder.Services.AddFoundryResponses(agent);
 builder.RegisterProtocol("responses", endpoints => endpoints.MapFoundryResponses());
 
 var app = builder.Build();
 app.Run();
+
+// Provides a stable fallback user ID when the Foundry platform x-agent-user-id header is absent.
+// Used exclusively for local development; in production the platform always injects the header.
+sealed class LocalDevFallbackIsolationKeyProvider : HostedSessionIsolationKeyProvider
+{
+    private const string LocalDevUserId = "local-dev-user";
+
+    public override ValueTask<HostedSessionContext?> GetKeysAsync(
+        ResponseContext context,
+        CreateResponse request,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = context.PlatformContext?.UserIdKey ?? LocalDevUserId;
+        return ValueTask.FromResult<HostedSessionContext?>(new HostedSessionContext(userId));
+    }
+}
