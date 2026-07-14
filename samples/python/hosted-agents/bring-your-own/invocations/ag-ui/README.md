@@ -27,6 +27,34 @@ A minimal getting-started agent implementing the [AG-UI protocol](https://docs.a
 - Python 3.10+
 - A Foundry project with a deployed model
 
+### Configure the local environment
+
+Before running locally, provide the required environment variables. The simplest approach is to copy `.env.example` to `.env` in the `src/ag-ui-invocations/` directory and fill in your values:
+
+```bash
+cp src/ag-ui-invocations/.env.example src/ag-ui-invocations/.env
+```
+
+Then edit `.env`:
+
+```env
+FOUNDRY_PROJECT_ENDPOINT=https://<account>.services.ai.azure.com/api/projects/<project>
+AZURE_AI_MODEL_DEPLOYMENT_NAME=<your-model-deployment-name>
+```
+
+Alternatively, set these in the active `azd` environment (values are injected automatically by `azd ai agent run`):
+
+```bash
+azd env set FOUNDRY_PROJECT_ENDPOINT "https://<account>.services.ai.azure.com/api/projects/<project>"
+azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME "<your-model-deployment-name>"
+```
+
+Sign in with the Azure CLI if you haven't already:
+
+```bash
+az login
+```
+
 ### Run the agent locally
 
 ```bash
@@ -46,7 +74,7 @@ azd ai agent invoke --local '{"threadId": "thread-1", "runId": "run-1", "state":
 
 **PowerShell:**
 ```powershell
-azd ai agent invoke --local '{\"threadId\": \"thread-1\", \"runId\": \"run-1\", \"state\": {}, \"messages\": [{\"id\": \"msg-1\", \"role\": \"user\", \"content\": \"Hello\"}], \"tools\": [], \"context\": [], \"forwardedProps\": {}}'
+azd ai agent invoke --local '{"threadId": "thread-1", "runId": "run-1", "state": {}, "messages": [{"id": "msg-1", "role": "user", "content": "Hello"}], "tools": [], "context": [], "forwardedProps": {}}'
 ```
 
 Or invoke directly with curl:
