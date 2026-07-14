@@ -69,6 +69,10 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
