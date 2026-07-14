@@ -129,10 +129,10 @@ async def handle_invoke(request: Request):
     body = await request.body()
     try:
         payload = json.loads(body) if body else {}
-    except json.JSONDecodeError as exc:
-        return JSONResponse(
-            status_code=400, content={"error": "invalid_json", "message": str(exc)}
-        )
+    except json.JSONDecodeError:
+        # Non-JSON body (e.g. plain-text from `azd ai agent invoke --local "…"`):
+        # treat it as a conversational message so the agent can respond helpfully.
+        payload = {"message": body.decode("utf-8", errors="replace").strip()}
 
     # 1. Event Grid subscription validation handshake. EG sends this once
     #    when the subscription is created; the agent must echo the code back

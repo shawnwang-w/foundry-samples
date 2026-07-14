@@ -67,6 +67,56 @@ $FOUNDRY_ACCOUNT_NAME = "<your-foundry-account-name>"
 $FOUNDRY_PROJECT_NAME = "<your-foundry-project-name>"
 ```
 
+## 0. Run locally (optional smoke test before deploying)
+
+You can start the agent on `localhost` and send a smoke-test invocation before setting up the full Event Grid pipeline. The storage and summary variables are **not** required for this step — storage access is only exercised when the agent processes a real blob.
+
+### 0.1 Set the required azd environment values
+
+```bash
+azd env set FOUNDRY_PROJECT_ENDPOINT "https://<account>.services.ai.azure.com/api/projects/<project>"
+azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME "<model-deployment-name>"
+```
+
+### 0.2 Start the agent locally
+
+```bash
+azd ai agent run --no-inspector
+```
+
+The agent starts on `http://localhost:8088` (use `--port <n>` if 8088 is occupied).
+Wait for the log line:
+
+```
+Starting agent on http://localhost:8088 (Ctrl+C to stop)
+```
+
+### 0.3 Invoke it
+
+The agent accepts a plain-text message or a JSON body. In both cases it returns an informational response explaining the expected Event Grid or `{"container", "name"}` payload:
+
+```bash
+azd ai agent invoke --local "hello, are you up?"
+```
+
+Expected output (abbreviated):
+
+```
+[event-grid-trigger-python-invocations] {
+  "info": "This agent is triggered by Azure Storage BlobCreated events via Event Grid. ..."
+}
+```
+
+To run a real end-to-end turn locally, pass the blob reference directly:
+
+```bash
+azd ai agent invoke --local '{"container": "<input-container>", "name": "hello.txt"}'
+```
+
+The agent will download the blob from `AZURE_STORAGE_ACCOUNT_NAME`, summarize it, and write the result to `AZURE_STORAGE_SUMMARY_CONTAINER_NAME`. Make sure both storage variables are set in the azd environment before this step.
+
+Stop the local agent with `Ctrl+C` before deploying.
+
 ## 1. Deploy the agent
 
 [azure.yaml](azure.yaml) declares two environment variables and binds each value to an `${...}` placeholder that `azd` resolves from the **azd environment** at deploy time (your shell's `export` / `$env:` values are not propagated to the deployed agent). Set them once with `azd env set` before deploying:
