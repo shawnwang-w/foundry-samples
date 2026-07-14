@@ -103,6 +103,14 @@ azd env set TOOLBOX_NAME "<your-toolbox-name>"
 
 ### Run the agent locally
 
+Sign in to Azure if you haven't already:
+
+```bash
+az login
+```
+
+Then start the agent:
+
 ```bash
 azd ai agent run
 ```
