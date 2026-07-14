@@ -60,8 +60,8 @@ This agent supports two LLM backends. Configure one of the following:
 Create a local `.env` file from the sample template and set `GITHUB_TOKEN`:
 
 ```bash
-cp .env.example .env  # skip if .env already exists
-# Edit .env and set GITHUB_TOKEN=github_pat_...
+cp src/github-copilot-invocations/.env.example src/github-copilot-invocations/.env  # skip if .env already exists
+# Edit src/github-copilot-invocations/.env and set GITHUB_TOKEN=github_pat_...
 ```
 
 The sample loads `.env` automatically when running locally. If you plan to deploy with `azd`, also add the token to your azd environment so it can be injected into the hosted agent:
@@ -80,14 +80,9 @@ The agent starts on `http://localhost:8088/`.
 
 ### Invoke the local agent
 
-**Bash:**
+**Bash/PowerShell:**
 ```bash
-azd ai agent invoke --local '{"input": "What can you help me with?"}'
-```
-
-**PowerShell:**
-```powershell
-azd ai agent invoke --local '{\"input\": \"What can you help me with?\"}'
+azd ai agent invoke --local "What can you help me with?"
 ```
 
 Or invoke directly with curl:
@@ -120,14 +115,9 @@ For the full deployment guide, see [Azure AI Foundry hosted agents](https://aka.
 
 ### Invoke the deployed agent
 
-**Bash:**
+**Bash/PowerShell:**
 ```bash
-azd ai agent invoke '{"input": "What can you help me with?"}'
-```
-
-**PowerShell:**
-```powershell
-azd ai agent invoke '{\"input\": \"What can you help me with?\"}'
+azd ai agent invoke "What can you help me with?"
 ```
 
 To stream logs from the running agent:

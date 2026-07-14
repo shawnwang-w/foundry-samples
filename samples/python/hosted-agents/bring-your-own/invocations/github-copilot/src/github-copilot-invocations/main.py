@@ -150,10 +150,20 @@ async def _stream_response(invocation_id: str, input_text: str):
 @app.invoke_handler
 async def handle_invoke(request: Request) -> Response:
     try:
-        data = await request.json()
-        if not isinstance(data, dict):
-            raise ValueError("body is not a JSON object")
-        input_text = data.get("input")
+        raw_body = await request.body()
+        try:
+            data = json.loads(raw_body)
+        except json.JSONDecodeError:
+            # azd ai agent invoke --local sends plain text; treat as input.
+            data = raw_body.decode().strip()
+
+        if isinstance(data, str):
+            input_text = data
+        elif isinstance(data, dict):
+            input_text = data.get("input")
+        else:
+            input_text = None
+
         if not isinstance(input_text, str) or not input_text.strip():
             raise ValueError('missing or empty "input" field')
     except (json.JSONDecodeError, ValueError):
@@ -162,7 +172,8 @@ async def handle_invoke(request: Request) -> Response:
             content={
                 "error": "invalid_request",
                 "message": (
-                    'Request body must be a JSON object with a non-empty "input" string, '
+                    'Request body must be a non-empty string or a JSON object '
+                    'with a non-empty "input" field, '
                     'e.g. {"input": "What can you help me with?"}'
                 ),
             },
