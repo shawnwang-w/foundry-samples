@@ -45,6 +45,7 @@ cp .env.example .env  # skip if .env already exists
 #              and TOOLBOX_ENDPOINT at minimum
 
 # 2. Install dependencies
+pip install --upgrade pip  # pip 26+ required; transitive deps use metadata pip<26 cannot parse
 pip install -r requirements.txt
 
 # 3. Start the agent
@@ -64,6 +65,7 @@ Copy-Item .env.example .env  # skip if .env already exists
 #              and TOOLBOX_ENDPOINT at minimum
 
 # 2. Install dependencies
+pip install --upgrade pip  # pip 26+ required; transitive deps use metadata pip<26 cannot parse
 pip install -r requirements.txt
 
 # 3. Start the agent
