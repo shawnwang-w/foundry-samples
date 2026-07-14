@@ -40,7 +40,31 @@ GET http://localhost:8088/invocations/docs/openapi.json
 
 - Python 3.10+
 - Azure CLI installed and authenticated (`az login`)
-- Azure OpenAI resource with a deployed model
+- Azure AI Foundry project with a model deployed (e.g. `gpt-4o`)
+
+### Configure environment variables
+
+Before running the agent, provide the required environment variables. Copy
+`.env.example` to `.env` inside the `src/human-in-the-loop-invocations/`
+folder and fill in your values:
+
+```bash
+cp src/human-in-the-loop-invocations/.env.example src/human-in-the-loop-invocations/.env
+# Edit .env: set FOUNDRY_PROJECT_ENDPOINT and AZURE_AI_MODEL_DEPLOYMENT_NAME
+```
+
+The `FOUNDRY_PROJECT_ENDPOINT` uses the format:
+```
+https://<account>.cognitiveservices.azure.com/api/projects/<project>
+```
+
+Alternatively, set the variables in the azd environment (useful if you run
+`azd provision` first — it sets `FOUNDRY_PROJECT_ENDPOINT` automatically):
+
+```bash
+azd env set FOUNDRY_PROJECT_ENDPOINT "https://<account>.cognitiveservices.azure.com/api/projects/<project>"
+azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME "<your-deployment-name>"
+```
 
 ### Run the agent locally
 
@@ -146,9 +170,14 @@ Press **F5** to start the agent. The agent starts and the **Agent Inspector** op
 
 ### Or run manually, then open the Inspector
 
-1. Set the required environment variables and sign in to Azure with the Azure CLI (`az login`).
-2. Start the agent: `python main.py` (listens on `http://localhost:8088`).
-3. Command Palette (`Ctrl+Shift+P`) → **Foundry Toolkit: Open Agent Inspector**, then send a message to test.
+1. Copy `.env.example` to `.env` and fill in `FOUNDRY_PROJECT_ENDPOINT` and `AZURE_AI_MODEL_DEPLOYMENT_NAME`:
+   ```bash
+   cp .env.example .env
+   # Edit .env with your Foundry project endpoint and model deployment name
+   ```
+2. Sign in to Azure with the Azure CLI: `az login`.
+3. Start the agent: `python main.py` (listens on `http://localhost:8088`).
+4. Command Palette (`Ctrl+Shift+P`) → **Foundry Toolkit: Open Agent Inspector**, then send a message to test.
 
 ### Deploy to Foundry
 
