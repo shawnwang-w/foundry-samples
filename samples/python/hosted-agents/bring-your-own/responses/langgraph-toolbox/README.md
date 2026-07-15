@@ -45,7 +45,8 @@ cp .env.example .env  # skip if .env already exists
 #              and TOOLBOX_ENDPOINT at minimum
 
 # 2. Install dependencies
-pip install -r requirements.txt
+pip install uv
+uv pip install -r requirements.txt
 
 # 3. Start the agent
 python main.py
@@ -64,7 +65,8 @@ Copy-Item .env.example .env  # skip if .env already exists
 #              and TOOLBOX_ENDPOINT at minimum
 
 # 2. Install dependencies
-pip install -r requirements.txt
+pip install uv
+uv pip install -r requirements.txt
 
 # 3. Start the agent
 python main.py
